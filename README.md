@@ -1,3 +1,5 @@
+![Чек-лист](docs/checklist.png)
+
 # URL Shortener
 
 Сервис коротких ссылок на Go, Fiber и PostgreSQL.
