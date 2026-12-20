@@ -15,7 +15,6 @@ import (
 	"short_url/internal/repository"
 	"short_url/internal/service"
 
-	"github.com/gofiber/fiber/v2"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -33,7 +32,7 @@ func main() {
 		RawQuery: "sslmode=disable",
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 
 	pool, err := pgxpool.New(ctx, dsn.String())
@@ -53,17 +52,10 @@ func main() {
 
 	svc := service.NewURLService(repo)
 	h := handler.NewHandlerURL(svc)
-
-	app := fiber.New()
-
-	app.Post("/urls", h.CreateURLHandler)
-	app.Get("/urls", h.GiveAllURLHandler)
-	app.Get("/urls/:id", h.GiveByIDURLHandler)
-	app.Delete("/urls/:id", h.DeleteURLHandler)
-	app.Get("/:end", h.RedirectByShortURLHandler)
+	app := handler.SetupApp(h, config.HTTPUser, config.HTTPPassword)
 
 	go func() {
-		if err := app.Listen(":8080"); err != nil {
+		if err := app.Listen(":" + config.HTTPPort); err != nil {
 			log.Printf("server: %v", err)
 		}
 	}()

@@ -2,13 +2,18 @@ package repository
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"short_url/internal/models"
 
 	"github.com/google/uuid"
-
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+var (
+	ErrNotFound   = errors.New("not found")
+	ErrAliasTaken = errors.New("alias already exists")
 )
 
 type URLRepository interface {
@@ -17,6 +22,8 @@ type URLRepository interface {
 	GiveUrlID(ctx context.Context, id uuid.UUID) (models.URL, error)
 	GeveAllURL(ctx context.Context) ([]models.URL, error)
 	SoftDeleteUrlByID(ctx context.Context, id uuid.UUID) error
+	AliasExists(ctx context.Context, alias string) (bool, error)
+	UpdateURL(ctx context.Context, url models.URL) error
 }
 
 type urlRepository struct {
@@ -51,9 +58,8 @@ func (r *urlRepository) CreateShortURL(ctx context.Context, url models.URL) erro
 		url.UpdatedAt,
 		url.DeletedAt,
 	)
-
 	if err != nil {
-		return err
+		return mapWriteError(err)
 	}
 
 	return nil
@@ -63,6 +69,9 @@ func (r *urlRepository) GiveInputUrlShort(ctx context.Context, shortCode string)
 	var inputURL string
 	err := r.pool.QueryRow(ctx, `SELECT input_url FROM urls WHERE short_code = $1 AND deleted_at IS NULL`, shortCode).Scan(&inputURL)
 	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", ErrNotFound
+		}
 		return "", err
 	}
 	return inputURL, nil
@@ -74,6 +83,9 @@ func (r *urlRepository) GiveUrlID(ctx context.Context, id uuid.UUID) (models.URL
 	var url models.URL
 	err := row.Scan(&url.ID, &url.ShortCode, &url.InputURL, &url.CreatedAt, &url.UpdatedAt, &url.DeletedAt)
 	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return models.URL{}, ErrNotFound
+		}
 		return models.URL{}, err
 	}
 	return url, nil
@@ -107,7 +119,40 @@ func (r *urlRepository) SoftDeleteUrlByID(ctx context.Context, id uuid.UUID) err
 	}
 
 	if res.RowsAffected() == 0 {
-		return fmt.Errorf("запись с id=%d не найдена или уже удалена", id)
+		return ErrNotFound
 	}
 	return nil
+}
+
+func (r *urlRepository) AliasExists(ctx context.Context, alias string) (bool, error) {
+	var exists bool
+	err := r.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM urls WHERE short_code = $1)`, alias).Scan(&exists)
+	return exists, err
+}
+
+func (r *urlRepository) UpdateURL(ctx context.Context, url models.URL) error {
+	res, err := r.pool.Exec(ctx, `
+		UPDATE urls
+		SET input_url = $1, short_code = $2, updated_at = $3
+		WHERE id = $4 AND deleted_at IS NULL`,
+		url.InputURL,
+		url.ShortCode,
+		url.UpdatedAt,
+		url.ID,
+	)
+	if err != nil {
+		return mapWriteError(err)
+	}
+	if res.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func mapWriteError(err error) error {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+		return ErrAliasTaken
+	}
+	return err
 }

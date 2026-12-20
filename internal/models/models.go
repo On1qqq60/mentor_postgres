@@ -15,10 +15,9 @@ type URL struct {
 	DeletedAt *time.Time `json:"deleted_at"`
 }
 
-// DTO (мне лень в отдельную папку выносить)
-// Create
 type CreateReqDTO struct {
 	InputURL string `json:"input_url"`
+	Alias    string `json:"alias"`
 }
 
 type CreateResDTO struct {
@@ -28,7 +27,11 @@ type CreateResDTO struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
-// Errors
+type UpdateReqDTO struct {
+	InputURL string `json:"input_url"`
+	Alias    string `json:"alias"`
+}
+
 type ErrorResponse struct {
 	Error string `json:"error"`
 }

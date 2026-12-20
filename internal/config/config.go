@@ -7,9 +7,13 @@ import (
 	"reflect"
 
 	"github.com/joho/godotenv"
+	"gopkg.in/yaml.v3"
 )
 
 type Config struct {
+	HTTPPort         string
+	HTTPUser         string
+	HTTPPassword     string
 	PostgresUser     string
 	PostgresPassword string
 	PostgresDB       string
@@ -17,17 +21,36 @@ type Config struct {
 	PostgresPort     string
 }
 
+type fileConfig struct {
+	HTTPPort         string `yaml:"http_port"`
+	HTTPUser         string `yaml:"http_user"`
+	HTTPPassword     string `yaml:"http_password"`
+	PostgresUser     string `yaml:"postgres_user"`
+	PostgresPassword string `yaml:"postgres_password"`
+	PostgresDB       string `yaml:"postgres_db"`
+	PostgresHost     string `yaml:"postgres_host"`
+	PostgresPort     string `yaml:"postgres_port"`
+}
+
 func NewConfig() (Config, error) {
 	if err := loadEnv(); err != nil {
 		return Config{}, err
 	}
 
+	fileCfg, err := loadYAML()
+	if err != nil {
+		return Config{}, err
+	}
+
 	cfg := Config{
-		PostgresUser:     os.Getenv("POSTGRES_USER"),
-		PostgresPassword: os.Getenv("POSTGRES_PASSWORD"),
-		PostgresDB:       os.Getenv("POSTGRES_DB"),
-		PostgresHost:     os.Getenv("POSTGRES_HOST"),
-		PostgresPort:     os.Getenv("POSTGRES_PORT"),
+		HTTPPort:         firstNonEmpty(os.Getenv("HTTP_PORT"), fileCfg.HTTPPort),
+		HTTPUser:         firstNonEmpty(os.Getenv("HTTP_USER"), fileCfg.HTTPUser),
+		HTTPPassword:     firstNonEmpty(os.Getenv("HTTP_PASSWORD"), fileCfg.HTTPPassword),
+		PostgresUser:     firstNonEmpty(os.Getenv("POSTGRES_USER"), fileCfg.PostgresUser),
+		PostgresPassword: firstNonEmpty(os.Getenv("POSTGRES_PASSWORD"), fileCfg.PostgresPassword),
+		PostgresDB:       firstNonEmpty(os.Getenv("POSTGRES_DB"), fileCfg.PostgresDB),
+		PostgresHost:     firstNonEmpty(os.Getenv("POSTGRES_HOST"), fileCfg.PostgresHost),
+		PostgresPort:     firstNonEmpty(os.Getenv("POSTGRES_PORT"), fileCfg.PostgresPort),
 	}
 
 	v := reflect.ValueOf(&cfg).Elem()
@@ -55,8 +78,30 @@ func loadEnv() error {
 	return nil
 }
 
-// POSTGRES_USER=your_user
-// POSTGRES_PASSWORD=your_secure_password
-// POSTGRES_DB=your_db
-// POSTGRES_PORT=5432
-// PGDATA=/var/lib/postgresql/data/pgdata
+func loadYAML() (fileConfig, error) {
+	var cfg fileConfig
+	for _, path := range []string{"config/local.yaml", "../../config/local.yaml"} {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			return fileConfig{}, err
+		}
+		if err := yaml.Unmarshal(data, &cfg); err != nil {
+			return fileConfig{}, err
+		}
+		return cfg, nil
+	}
+
+	return fileConfig{}, fmt.Errorf("config/local.yaml not found")
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, value := range values {
+		if value != "" {
+			return value
+		}
+	}
+	return ""
+}

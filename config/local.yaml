@@ -1,0 +1,8 @@
+http_port: "8080"
+http_user: admin
+http_password: admin
+postgres_user: postgres
+postgres_password: postgres
+postgres_db: postgres
+postgres_host: localhost
+postgres_port: "5432"
