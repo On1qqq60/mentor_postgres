@@ -7,8 +7,8 @@
 ## Запуск
 
 ```bash
-git clone <repo-url>
-cd sorted_url_postgres
+git clone https://github.com/On1qqq60/mentor_postgres.git
+cd mentor_postgres
 cp .env.example .env
 docker compose up
 ```
